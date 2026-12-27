@@ -70,7 +70,7 @@ addEventListener('storage', e => { // another tab saved
 const day = d => R.get('day-' + d) || { id: 'day-' + d, k: 'day', d, label: '', water: 0, mood: 0, energy: 0, supp: {}, steps: {}, habits: {}, focus: 0 };
 const setDay = (d, fn) => { const r = day(d); for (const k of ['supp', 'steps', 'habits']) r[k] ||= {}; fn(r); put(r); };
 const goalOf = d => Math.min(20, Math.max(1, num(day(d).goal || S().goal || 6)));
-const blocksOf = d => [...(day(d).blocks || (S().tpl || []).map((b, i) => ({ id: 'b' + i, t: b.t, n: b.n, done: false })))].sort(byTime);
+const blocksOf = d => [...(day(d).blocks || (S().tpl || []).map((b, i) => ({ ...b, id: 'b' + i, done: false })))].sort(byTime);
 const flip = (o, id) => { if (o[id]) delete o[id]; else o[id] = 1; };
 const cat = id => { const [n, c] = CATS[id] || CATS.personal, x = (S().cats || {})[id] || {}; return { n: x.n || t(n), c: col(x.c || c) }; };
 const money = n => { const c = CUR[S().cur] ? S().cur : 'INR'; n = num(n); return n.toLocaleString(CUR[c][1], { style: 'currency', currency: c, maximumFractionDigits: n % 1 ? 2 : 0, minimumFractionDigits: n % 1 ? 2 : 0 }); };
@@ -91,8 +91,88 @@ function stats(d) {
   return { areas, total: pct(areas.reduce((s, a) => s + a[2], 0), areas.reduce((s, a) => s + a[3], 0)), tasks, work, steps, sd, outs, od };
 }
 
+/* ---------- Day timeline and "I overslept" ---------- */
+const DAY_END = 23 * 60, GET_READY = 30;
+const mins = v => /^\d\d:\d\d$/.test(v || '') ? +v.slice(0, 2) * 60 + +v.slice(3) : null;
+const hhmm = m => `${pad(Math.floor(m / 60) % 24)}:${pad(m % 60)}`;
+const nowMins = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
+const span = m => { const h = Math.floor(m / 60), x = m % 60; return [h && h + ' hr', (x || !h) && x + ' min'].filter(Boolean).join(' '); };
+// Blocks saved without a length run until the next block, up to an hour.
+const lengthOf = (b, list) => { if (num(b.dur) > 0) return num(b.dur); const s = mins(b.t), next = list.map(x => mins(x.t)).filter(m => m > s); return Math.min(60, ...next.map(m => m - s)); };
+function timeline(d) {
+  const bl = blocksOf(d);
+  const item = (b, o) => ({ id: b.id, n: b.n, s: mins(b.t), trav: Math.max(0, num(b.trav)), ...o });
+  return [...bl.map(b => item(b, { dur: lengthOf(b, bl), fixed: !!b.fixed, done: !!b.done, c: b.fixed ? '#d9a0a6' : '#8da585' })),
+    ...all('event').filter(e => e.d === d).map(e => item(e, { dur: num(e.dur) || 60, fixed: true, ev: true, c: cat(e.cat).c }))]
+    .filter(x => x.s !== null).sort((a, b) => a.s - b.s);
+}
+/* Fixed items keep their time. Every other unfinished item takes the first gap that is long enough,
+   never earlier than it was planned, starting once you've had time to get up. */
+function replan(items, at) {
+  const from = Math.ceil((at + GET_READY) / 15) * 15, todo = items.filter(x => !x.done);
+  const taken = todo.filter(x => x.fixed).map(x => [x.s - x.trav, x.s + x.dur]), moved = [], missed = [];
+  for (const x of todo.filter(x => !x.fixed)) {
+    let s = Math.max(x.s, from + x.trav), hit;
+    while ((hit = taken.find(([a, b]) => s - x.trav < b && s + x.dur > a))) s = hit[1] + x.trav;
+    if (s !== x.s && s + x.dur > DAY_END) { missed.push(x); continue; }
+    taken.push([s - x.trav, s + x.dur]);
+    if (s !== x.s) moved.push({ ...x, to: s });
+  }
+  return { moved, missed, late: todo.some(x => !x.fixed && x.s < from), stay: todo.filter(x => x.fixed && x.s >= at) };
+}
+function overslept() {
+  const d = now(), items = timeline(d), p = replan(items, nowMins());
+  if (!p.late || !(p.moved.length + p.missed.length)) return false;
+  setDay(d, x => {
+    const prev = { ...((x.fix || {}).prev || {}) };
+    x.blocks = blocksOf(d).map(b => {
+      const m = p.moved.find(y => y.id === b.id), it = items.find(y => y.id === b.id && !y.ev);
+      if (m) prev[b.id] ??= b.t;
+      return { ...b, dur: it ? it.dur : num(b.dur), t: m ? hhmm(m.to) : b.t };
+    });
+    x.fix = { prev, moved: p.moved.map(y => y.n), missed: p.missed.map(y => y.n), stay: p.stay.slice(0, 3).map(y => [y.n, hhmm(y.s)]) };
+  });
+  return true;
+}
+const names = l => { try { return new Intl.ListFormat(LOCALES[prefs.lang]).format(l); } catch { return l.join(', '); } };
+const fixText = f => [f.stay.length && t('Staying put: {a}.', { a: names(f.stay.map(([n, h]) => `${n} (${time(h)})`)) }), f.moved.length && (f.moved.length > 4 ? t('Moved {n} other things.', { n: f.moved.length }) : t('Moved: {a}.', { a: names(f.moved) })), f.missed.length && t('No room today for {a}.', { a: names(f.missed) })].filter(Boolean).join(' ');
+
+const HOUR = 88, LABEL = 128;
+const nextUp = () => { const m = nowMins(), x = timeline(now()).find(x => !x.done && x.s > m); return x ? t('{a} in {b}', { a: x.n, b: span(x.s - m) }) : ''; };
+function timelineCard() {
+  const items = timeline(cur), live = cur === now(), at = nowMins(), fix = day(cur).fix;
+  const lo = Math.floor(Math.min(8 * 60, live ? at : 1440, ...items.map(x => x.s - x.trav)) / 60);
+  const hi = Math.min(26, Math.ceil(Math.max(20 * 60, ...items.map(x => x.s + x.dur)) / 60) + 1), px = m => (m - lo * 60) / 60 * HOUR;
+  const lanes = [];
+  const pills = items.map(x => {
+    const l = px(x.s), w = Math.max(30, x.dur / 60 * HOUR - 3), tr = x.trav / 60 * HOUR;
+    let i = lanes.findIndex(e => e <= l - tr); if (i < 0) i = lanes.length;
+    lanes[i] = l + w + LABEL;
+    return `<button type="button" class="pill ${x.done ? 'done' : ''}" data-a="${x.ev ? 'editEvent' : 'editBlock'}" data-id="${esc(x.id)}" style="--c:${x.c};left:${l}px;top:${i * 46 + 30}px" aria-label="${esc(x.n)}, ${time(hhmm(x.s))}${x.fixed ? ', ' + t('Stays at this time') : ''}">${tr ? `<s style="width:${tr}px"></s>` : ''}<i style="width:${w}px">${x.fixed ? ic('lock') : ''}</i><span><b>${esc(x.n)}</b><small>${time(hhmm(x.s))} – ${time(hhmm(x.s + x.dur))}</small></span></button>`;
+  }).join('');
+  const leave = live && items.find(x => x.trav && !x.done && x.s - x.trav > at);
+  const note = fix ? fixText(fix) : leave ? t('Leave at {a} for {b}.', { a: time(hhmm(leave.s - leave.trav)), b: leave.n }) : '';
+  return `<section class="card tlcard"><div class="head" style="flex-wrap:wrap"><div class="row" style="gap:12px"><h2>${t('Your day')}</h2><span class="muted" id="nextUp">${live ? esc(nextUp()) : ''}</span></div>${live && items.length ? btn('overslept', t('I overslept'), 'late') : ''}</div>
+  ${items.length ? `<div class="tl" id="tl" data-d="${cur}" tabindex="0" role="group" aria-label="${t('Your day')}"><div style="width:${(hi - lo) * HOUR}px;height:${Math.max(2, lanes.length) * 46 + 34}px">${Array.from({ length: hi - lo }, (_, i) => `<u style="left:${i * HOUR}px">${(lo + i) % 24}</u>`).join('')}${live ? `<em id="nowLine" data-lo="${lo}" style="left:${px(at)}px"></em>` : ''}${pills}</div></div>` : empty('No blocks yet.')}
+  ${note ? `<div class="tlnote" role="status"><span>${esc(note)}</span>${fix ? btn('undoFix', t('Undo'), 'white') : ''}</div>` : ''}</section>`;
+}
+const pillSpots = () => new Map([...document.querySelectorAll('.pill')].map(e => [e.dataset.id, [e.offsetLeft, e.offsetTop]]));
+function slidePills(was) {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  for (const e of document.querySelectorAll('.pill')) {
+    const w = was.get(e.dataset.id); if (!w) continue;
+    const x = w[0] - e.offsetLeft, y = w[1] - e.offsetTop;
+    if (x || y) e.animate([{ transform: `translate(${x}px,${y}px)` }, { transform: 'none' }], { duration: 800, easing: 'cubic-bezier(.3,.9,.3,1)' });
+  }
+}
+function showNow(smooth) { const tl = $('#tl'), n = $('#nowLine'); if (tl) tl.scrollTo({ left: n ? n.offsetLeft - 60 : 0, behavior: smooth ? 'smooth' : 'auto' }); }
+setInterval(() => {
+  const n = $('#nowLine'); if (!n || cur !== now()) return;
+  n.style.left = (nowMins() - n.dataset.lo * 60) / 60 * HOUR + 'px'; $('#nextUp').textContent = nextUp();
+}, 20000);
+
 /* ---------- Shared markup ---------- */
-const ICONS = { plus: 'M12 5v14M5 12h14', minus: 'M5 12h14', x: 'M6 6l12 12M18 6L6 18', left: 'M15 5l-7 7 7 7', right: 'M9 5l7 7-7 7', edit: 'M4 20l1-4L16 5l3 3L8 19z', star: 'M12 4l2.4 5 5.6.7-4.1 3.8 1 5.5-4.9-2.7L7.100 19l1-5.500L4 9.700 9.600 9z', moon: 'M19 14.500A8 8 0 1 1 9.500 5a6.500 6.500 0 0 0 9.500 9.500z', sun: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.400 1.400M17.600 17.600L19 19M19 5l-1.400 1.400M6.400 17.600L5 19', gear: 'M4 8h9M17 8h3M4 16h3M11 16h9M15 6a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM9 14a2 2 0 1 0 0 4 2 2 0 0 0 0-4z' };
+const ICONS = { lock: 'M7 11h10v8H7zM9 11V8a3 3 0 0 1 6 0v3', plus: 'M12 5v14M5 12h14', minus: 'M5 12h14', x: 'M6 6l12 12M18 6L6 18', left: 'M15 5l-7 7 7 7', right: 'M9 5l7 7-7 7', edit: 'M4 20l1-4L16 5l3 3L8 19z', star: 'M12 4l2.4 5 5.6.7-4.1 3.8 1 5.5-4.9-2.7L7.100 19l1-5.500L4 9.700 9.600 9z', moon: 'M19 14.500A8 8 0 1 1 9.500 5a6.500 6.500 0 0 0 9.500 9.500z', sun: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.400 1.400M17.600 17.600L19 19M19 5l-1.400 1.400M6.400 17.600L5 19', gear: 'M4 8h9M17 8h3M4 16h3M11 16h9M15 6a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM9 14a2 2 0 1 0 0 4 2 2 0 0 0 0-4z' };
 const ic = (n, fill) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"${fill ? ' style="fill:currentColor"' : ''}><path d="${ICONS[n]}"/></svg>`;
 const face = n => `<svg class="i" style="width:23px;height:23px" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9 10v.01M15 10v.01M8 ${[0, 16.5, 16, 15, 14, 13.5][n]}q4 ${[0, -5, -2.5, 0, 3, 5.5][n]} 8 0"/></svg>`;
 const btn = (a, label, cls = '', data = '') => `<button type="button" class="btn ${cls}" data-a="${a}" ${data}>${label}</button>`;
@@ -140,11 +220,12 @@ V.today = () => {
   ${stones(s.total)}
   <div><div class="big">${s.total}<small>%</small></div><ul class="areas">${s.areas.map(([n, c, a, b]) => `<li><span>${t(n)}</span>${pb(pct(a, b), c)}<span>${a}/${b}</span></li>`).join('')}</ul></div></section>
   <div class="week">${ico('day', 'left', t('Previous'), 'data-n="-7"')}<div class="days">${week.map(d => { const p = stats(d).total; return `<button type="button" data-a="pick" data-d="${d}" aria-pressed="${d === cur}" aria-label="${esc(dShort(d))}, ${p}%">${esc(wd(d))}<b>${+d.slice(8)}</b>${pb(p, 'var(--coral)')}</button>`; }).join('')}</div>${ico('day', 'right', t('Next'), 'data-n="7"')}${btn('goToday', t('Today'))}</div>
+  ${timelineCard()}
   <div class="g3">
   ${card(cat('work').n, 'work', cat('work').c, pct(s.areas[1][2], s.areas[1][3]), [...s.work].sort(open(done)).map(r => mini('toggle', r, r.done, cat('work').c)))}
   ${card(cat('fitness').n, 'fitness', cat('fitness').c, pct(s.od, s.outs.length), [...s.outs].sort(byTime).map(r => mini('toggle', r, r.done, cat('fitness').c)))}
   ${card(cat('selfcare').n, 'self', cat('selfcare').c, pct(s.sd, s.steps.length), [...s.steps].sort(open(stepOn)).map(r => mini('step', r, stepOn(r), cat('selfcare').c)))}</div>
-  <div class="g3"><section class="card"><div class="head"><h2>${t('Schedule')}</h2><span class="muted">${blocks.filter(done).length}/${blocks.length}</span></div><ul class="sched">${blocks.map(b => `<li class="${b.done ? 'done' : ''}"><span class="when">${time(b.t)}</span>${ck('block', b.id, b.done, 'var(--green)', b.n)}<button type="button" class="n" data-a="editBlock" data-id="${esc(b.id)}"><span>${esc(b.n)}</span></button></li>`).join('') || empty('No blocks yet.')}</ul><div class="row" style="margin-top:14px">${btn('editBlock', ic('plus') + t('Add block'))}${blocks.length ? btn('useTpl', t('Use for new days')) : ''}</div></section>
+  <div class="g3"><section class="card"><div class="head"><h2>${t('Schedule')}</h2><span class="muted">${blocks.filter(done).length}/${blocks.length}</span></div><ul class="sched">${blocks.map(b => `<li class="${b.done ? 'done' : ''}"><span class="when">${time(b.t)}</span>${ck('block', b.id, b.done, 'var(--green)', b.n)}<button type="button" class="n" data-a="editBlock" data-id="${esc(b.id)}"><span>${esc(b.n)}</span>${b.fixed ? `<span class="lk">${ic('lock')}</span>` : ''}</button></li>`).join('') || empty('No blocks yet.')}</ul><div class="row" style="margin-top:14px">${btn('editBlock', ic('plus') + t('Add block'))}${blocks.length ? btn('useTpl', t('Use for new days')) : ''}</div></section>
   <section class="card"><div class="head"><h2>${t('Trackers')}</h2><span class="muted">${s.areas[0][2]}/${s.areas[0][3]}</span></div>
   <div class="track"><div class="head"><span>${t('Water')}</span><span class="row muted" style="gap:0">${ico('goal', 'minus', t('Fewer glasses'), 'data-n="-1"')}${num(x.water)}/${g}${ico('goal', 'plus', t('More glasses'), 'data-n="1"')}</span></div><div class="glasses">${Array.from({ length: g }, (_, i) => `<button type="button" data-a="water" data-n="${i + 1}" aria-pressed="${i < num(x.water)}" aria-label="${t('Glass')} ${i + 1}"><svg viewBox="0 0 26 32"><path d="M5 10h16l-1.500 17h-13z" fill="${i < num(x.water) ? '#8da585' : 'none'}" opacity=".85"/><path d="M3.500 3h19l-2 25h-15z" fill="none" stroke="var(--muted)" stroke-width="1.300" stroke-linejoin="round" opacity=".7"/></svg></button>`).join('')}</div></div>
   <div class="track"><div class="head"><span>${t('Supplements')}</span><span class="muted">${supp.filter(r => (x.supp || {})[r.id]).length}/${supp.length}</span></div><div class="pills">${supp.map(r => { const on = !!(x.supp || {})[r.id]; return `<button type="button" data-a="supp" data-id="${r.id}" aria-pressed="${on}">${on ? '✓ ' : ''}${esc(r.n)}</button>`; }).join('')}<button type="button" data-a="editSupp" aria-label="${t('Add supplement')}">+</button></div></div>
@@ -244,6 +325,7 @@ V.assistant = () => title('Assistant', t('Simple built-in commands. Nothing leav
 const isDark = () => document.documentElement.dataset.theme === 'dark';
 function render() {
   const a = document.activeElement, keep = a && (a.id ? '#' + CSS.escape(a.id) : a.dataset && a.dataset.a ? `[data-a="${a.dataset.a}"]` + ['id', 'd', 'n', 'k', 'm', 'v'].filter(k => a.dataset[k]).map(k => `[data-${k}="${CSS.escape(a.dataset[k])}"]`).join('') : '');
+  const tl = $('#tl'), tlWas = tl && [tl.dataset.d, tl.scrollLeft];
   const nx = $('nav') ? $('nav').scrollLeft : 0, name = S().name || t('My planner');
   document.documentElement.lang = prefs.lang;
   $('#top').innerHTML = `<div class="bar"><button type="button" class="brand" data-a="settings" aria-label="${t('Settings')}"><span class="avatar">${esc([...name][0].toUpperCase())}</span><span>${esc(name)}</span></button><span class="muted saved">${demo ? '' : t('Saved') + ' ✓'}</span><select data-c="lang" aria-label="${t('Language')}">${opts([['en', 'EN'], ['hi', 'हिं'], ['es', 'ES']], prefs.lang)}</select>${ico('theme', isDark() ? 'sun' : 'moon', t('Switch theme'))}${ico('settings', 'gear', t('Settings'))}</div><nav>${Object.entries(VIEWS).map(([k, n]) => `<button type="button" data-a="go" data-v="${k}"${k === view ? ' aria-current="page"' : ''}>${t(n)}</button>`).join('')}</nav>`;
@@ -251,6 +333,7 @@ function render() {
   $('#banner').innerHTML = demo ? `<div class="banner"><span>${t('You’re looking at sample data.')}</span>${btn('welcome', t('Start my own'), 'white')}</div>` : '';
   $('#main').innerHTML = V[view]();
   for (const e of $('#main').querySelectorAll('[id^=f-]')) if (e.id in drafts) e.value = drafts[e.id];
+  if ($('#tl')) { if (tlWas && tlWas[0] === cur) $('#tl').scrollLeft = tlWas[1]; else showNow(); }
   if (view === 'work') paintTimer();
   if (view === 'assistant') $('#log').scrollTop = 1e6;
   if (keep && !$('#dlg').open) try { $(keep)?.focus({ preventScroll: true }); } catch { /* element is gone */ }
@@ -309,16 +392,28 @@ const A = {
   goal(d) { const g = Math.min(20, Math.max(1, goalOf(cur) + +d.n)); setDay(cur, x => { x.goal = g; x.water = Math.min(num(x.water), g); }); put(Object.assign(S(), { goal: g })); render(); },
   block(d) { setDay(cur, x => { x.blocks = blocksOf(cur).map(b => b.id === d.id ? { ...b, done: !b.done } : b); }); render(); },
   editBlock(d) {
-    const b = blocksOf(cur).find(x => x.id === d.id);
-    form(b ? 'Edit' : 'Add block', [['n', 'Title', 'text', b?.n, req], ['t', 'Time', 'time', b?.t || '09:00', req]], v => setDay(cur, x => { const l = blocksOf(cur); x.blocks = b ? l.map(y => y.id === b.id ? { ...y, ...v } : y) : [...l, { id: uid('b'), ...v, done: false }]; }), b && 'block:' + b.id);
+    const l = blocksOf(cur), b = l.find(x => x.id === d.id);
+    form(b ? 'Edit' : 'Add block', [['n', 'Title', 'text', b?.n, req], ['t', 'Starts at', 'time', b?.t || '09:00', req], ['dur', 'Minutes', 'number', b ? lengthOf(b, l) : 60, 'min="5" max="720" required'], ['fixed', 'If you’re running late', 'select', b?.fixed ? '1' : '', [['', t('Can move')], ['1', t('Stays at this time')]]], ['trav', 'Travel time before (minutes)', 'number', num(b?.trav), 'min="0" max="240"']],
+      v => setDay(cur, x => { v = { ...v, dur: num(v.dur), trav: num(v.trav), fixed: !!v.fixed }; x.blocks = b ? l.map(y => y.id === b.id ? { ...y, ...v } : y) : [...l, { id: uid('b'), ...v, done: false }]; if (b && b.t !== v.t && x.fix) delete x.fix.prev[b.id]; }), b && 'block:' + b.id);
   },
-  useTpl() { put(Object.assign(S(), { tpl: blocksOf(cur).map(({ t, n }) => ({ t, n })) })); toast(t('New days will start with this schedule.')); },
+  overslept() {
+    const was = pillSpots();
+    if (!overslept()) return toast(t('You’re on track. Nothing needs to move.'));
+    render(); slidePills(was); showNow(true);
+  },
+  undoFix() {
+    const was = pillSpots();
+    setDay(cur, x => { const { prev } = x.fix; x.blocks = blocksOf(cur).map(b => prev[b.id] ? { ...b, t: prev[b.id] } : b); delete x.fix; });
+    render(); slidePills(was);
+  },
+  // A rearranged day saves its original times, not the late ones.
+  useTpl() { const prev = (day(cur).fix || {}).prev || {}, l = blocksOf(cur); put(Object.assign(S(), { tpl: l.map(b => ({ t: prev[b.id] || b.t, n: b.n, dur: lengthOf(b, l), fixed: !!b.fixed, trav: num(b.trav) })) })); toast(t('New days will start with this schedule.')); },
   editTask(d) { edit('task', 'Edit', d.id, r => [['n', 'Title', 'text', r.n, req], ['d', 'Date', 'date', r.d], ['t', 'Time', 'time', r.t], catField(r.cat), ['proj', 'Project', 'select', R.has(r.proj) ? r.proj : '', [['', t('No project')], ...all('proj').map(p => [p.id, p.n])]]], {}, v => { const r = R.get(d.id); if (r && r.d !== v.d) r.top = false; return v; }); },
   editHabit(d) { edit('habit', d.id ? 'Edit habit' : 'Add habit', d.id, r => [['n', 'Name', 'text', r.n, req], colField(r.c)], { c: SWATCHES[all('habit').length % SWATCHES.length] }); },
   editSupp(d) { edit('supp', d.id ? 'Edit' : 'Add supplement', d.id, r => [['n', 'Name', 'text', r.n, req], ['dose', 'Dose', 'text', r.dose], ['t', 'Time', 'time', r.t]]); },
   editStep(d) { edit('step', 'Edit', d.id, r => [['n', 'Title', 'text', r.n, req], ['t', 'Time', 'time', r.t]]); },
   editProj(d) { edit('proj', 'Edit project', d.id, r => [['n', 'Name', 'text', r.n, req]]); },
-  editEvent(d) { edit('event', 'Edit event', d.id, r => [['n', 'Title', 'text', r.n, req], ['d', 'Date', 'date', r.d, req], ['t', 'Time', 'time', r.t], catField(r.cat)]); },
+  editEvent(d) { edit('event', 'Edit event', d.id, r => [['n', 'Title', 'text', r.n, req], ['d', 'Date', 'date', r.d, req], ['t', 'Time', 'time', r.t], ['dur', 'Minutes', 'number', num(r.dur) || 60, 'min="5" max="720" required'], ['trav', 'Travel time before (minutes)', 'number', num(r.trav), 'min="0" max="240"'], catField(r.cat)], {}, v => ({ ...v, dur: num(v.dur), trav: num(v.trav) })); },
   editWorkout(d) { edit('workout', 'Edit', d.id, r => [['n', 'Workout type', 'text', r.n, req], ['d', 'Date', 'date', r.d, req], ['t', 'Time', 'time', r.t], ['min', 'Minutes', 'number', r.min, 'min="1" required']], {}, v => ({ ...v, min: num(v.min) })); },
   editExp(d) { edit('exp', 'Edit', d.id, r => [['n', 'What was it?', 'text', r.n, req], ['a', 'Amount', 'number', r.a, 'min="0" step="any" required'], ['cat', 'Category', 'select', r.cat, Object.keys(SPEND).map(k => [k, t(k)])], ['d', 'Date', 'date', r.d, req]], {}, v => ({ ...v, a: num(v.a) })); },
   editBill(d) { edit('bill', d.id ? 'Edit' : 'Add bill', d.id, r => [['n', 'Name', 'text', r.n, req], ['a', 'Amount', 'number', r.a, 'min="0" step="any" required'], ['day', 'Day of the month', 'number', r.day, 'min="1" max="31" required']], { day: 1 }, v => ({ ...v, a: num(v.a), day: num(v.day) })); },
@@ -457,7 +552,8 @@ const whenText = w => (w.d === now() ? t('Today').toLowerCase() : dShort(w.d)) +
 function answer(s) {
   let m; const d = now(), line = r => `• ${r.t ? time(r.t) + '  ' : ''}${r.n}`;
   const todo = () => all('task').filter(r => r.d === d && !r.done).sort(byTime);
-  if (/^help\b/i.test(s)) return 'Here’s what I understand:\n• add task call Mum at 6pm tomorrow\n• remind me to stretch at 16:00\n• add event dentist on Monday at 10am\n• buy oat milk\n• spent 450 on lunch\n• note ideas for the trip\n• plan my day\n• what’s left today';
+  if (/^help\b/i.test(s)) return 'Here’s what I understand:\n• add task call Mum at 6pm tomorrow\n• remind me to stretch at 16:00\n• add event dentist on Monday at 10am\n• buy oat milk\n• spent 450 on lunch\n• note ideas for the trip\n• plan my day\n• what’s left today\n• I overslept';
+  if (/overslept|slept in|running late/i.test(s)) return overslept() ? fixText(day(d).fix) : 'You’re on track. Nothing needs to move.';
   if (/plan my day/i.test(s)) {
     const items = [...blocksOf(d).filter(b => !b.done), ...todo(), ...all('event').filter(e => e.d === d)], timed = items.filter(x => x.t).sort(byTime), loose = items.filter(x => !x.t);
     if (!items.length) return 'Your day is clear. Add a task or two and I’ll line them up.';

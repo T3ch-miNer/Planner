@@ -7,8 +7,9 @@ function samplePlanner(today, h) { // h: {add(date, days), monday(date)}
   const nowHour = Math.max(17, new Date().getHours()); // the demo day always looks lived in
   const past = (d, hr) => d < today || (d === today && hr <= nowHour);
 
-  const tpl = [['08:00', 'Slow wake-up & stretch'], ['09:00', 'Breakfast on the balcony'], ['10:00', 'Reply to messages'], ['11:00', 'Content planning'], ['13:00', 'Lunch'], ['14:00', 'Deep work'], ['16:00', 'Tea break'], ['18:00', 'Evening walk'], ['19:00', 'Call Mum'], ['20:00', 'Cook dinner'], ['22:00', 'Sleep']];
-  out.push({ id: 'settings', k: 'settings', name: '', cur: 'INR', goal: 6, income: 85000, budget: 60000, tpl: tpl.map(([t, n]) => ({ t, n })) });
+  // time, title, minutes, stays at its time, travel minutes
+  const tpl = [['08:00', 'Slow wake-up & stretch', 30], ['08:30', 'Breakfast on the balcony', 30], ['09:30', 'Reply to messages', 30], ['10:00', 'Content planning', 90], ['13:00', 'Lunch with the team', 60, 1, 15], ['14:00', 'Deep work', 90], ['16:00', 'Tea break', 15], ['18:00', 'Evening walk', 45], ['19:00', 'Call Mum', 30], ['20:00', 'Cook dinner', 60], ['22:00', 'Sleep', 60, 1]].map(([t, n, dur, fixed, trav]) => ({ t, n, dur, fixed: !!fixed, trav: trav || 0 }));
+  out.push({ id: 'settings', k: 'settings', name: '', cur: 'INR', goal: 6, income: 85000, budget: 60000, tpl });
 
   const [north, studio, admin] = ['Client: Northwind', 'Content studio', 'Admin'].map(n => rec('proj', { n }).id);
   const work = [
@@ -38,7 +39,7 @@ function samplePlanner(today, h) { // h: {add(date, days), monday(date)}
       water: d < today ? 4 + i % 3 : Math.min(6, Math.max(0, Math.floor((nowHour - 7) / 2.5))), goal: 6,
       mood: d < today || nowHour > 8 ? [4, 3, 4, 3, 5, 4, 4][w] : 0, energy: d < today || nowHour > 8 ? [3, 3, 4, 2, 4, 4, 5][w] : 0,
       supp: on(supps, 1), steps: on(steps, 3), habits: d < today ? on(habits, 0) : {}, focus: d < today ? i % 3 : 0,
-      blocks: tpl.map(([t, n], j) => ({ id: 'b' + j, t, n, done: past(d, +t.slice(0, 2)) && (i + j) % 9 !== 5 }))
+      blocks: tpl.map((b, j) => ({ ...b, id: 'b' + j, done: d < today && (i + j) % 9 !== 5 })) // today's blocks start unticked, so “I overslept” has something to move
     });
   }
   [3, 4, 3, 5, 4, 6].forEach((c, i) => { for (let j = 0; j < c; j++) rec('workout', { n: moves[j][0], min: moves[j][1], t: '08:30', d: h.add(mon, (i - 7) * 7 + j), done: true }); });

@@ -5,6 +5,7 @@ A calm daily planner that runs entirely in the browser. No account, no server, n
 ## What's in it
 
 - **Today** shows your progress, schedule, trackers, tasks and habits
+- **I overslept** rearranges the rest of your day in one tap. Events and blocks marked "Stays at this time" don't move, and everything else slides into the next gap that fits
 - **Work** has a daily top 3, a focus timer and projects
 - **Calendar** has month and week views with events
 - **Groceries** holds a shopping list and a weekly meal plan

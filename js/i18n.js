@@ -39,6 +39,21 @@ Add block|ब्लॉक जोड़ें|Añadir bloque
 Use for new days|नए दिनों के लिए उपयोग करें|Usar en días nuevos
 New days will start with this schedule.|नए दिन इसी समय-सारणी से शुरू होंगे।|Los días nuevos empezarán con este horario.
 No blocks yet.|अभी कोई ब्लॉक नहीं।|Aún no hay bloques.
+Your day|आपका दिन|Tu día
+I overslept|मैं देर तक सोया|Me quedé dormido
+Undo|वापस लें|Deshacer
+{a} in {b}|{a}, {b} में|{a} en {b}
+Leave at {a} for {b}.|{b} के लिए {a} बजे निकलें।|Sal a las {a} para {b}.
+Staying put: {a}.|अपने समय पर: {a}।|Se quedan igual: {a}.
+Moved: {a}.|आगे बढ़ाए गए: {a}।|Se han movido: {a}.
+Moved {n} other things.|{n} और चीज़ें आगे बढ़ाई गईं।|Se han movido {n} cosas más.
+No room today for {a}.|आज {a} के लिए समय नहीं है।|Hoy no queda hueco para {a}.
+You’re on track. Nothing needs to move.|आप समय पर हैं। कुछ बदलने की ज़रूरत नहीं।|Vas bien. No hay nada que mover.
+Starts at|शुरू होने का समय|Empieza a las
+If you’re running late|अगर आपको देर हो जाए|Si vas con retraso
+Can move|आगे बढ़ सकता है|Se puede mover
+Stays at this time|इसी समय पर रहेगा|Se queda a esta hora
+Travel time before (minutes)|पहले यात्रा का समय (मिनट)|Tiempo de viaje antes (minutos)
 Water|पानी|Agua
 Supplements|सप्लीमेंट|Suplementos
 Mood|मूड|Ánimo
