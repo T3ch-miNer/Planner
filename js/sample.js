@@ -9,7 +9,7 @@ function samplePlanner(today, h) { // h: {add(date, days), monday(date)}
 
   // time, title, minutes, stays at its time, travel minutes
   const tpl = [['08:00', 'Slow wake-up & stretch', 30], ['08:30', 'Breakfast on the balcony', 30], ['09:30', 'Reply to messages', 30], ['10:00', 'Content planning', 90], ['13:00', 'Lunch with the team', 60, 1, 15], ['14:00', 'Deep work', 90], ['16:00', 'Tea break', 15], ['18:00', 'Evening walk', 45], ['19:00', 'Call Mum', 30], ['20:00', 'Cook dinner', 60], ['22:00', 'Sleep', 60, 1]].map(([t, n, dur, fixed, trav]) => ({ t, n, dur, fixed: !!fixed, trav: trav || 0 }));
-  out.push({ id: 'settings', k: 'settings', name: '', cur: 'INR', goal: 6, income: 85000, budget: 60000, tpl });
+  out.push({ id: 'settings', k: 'settings', name: '', word: 'Steady', cur: 'INR', goal: 6, income: 85000, budget: 60000, tpl });
 
   const [north, studio, admin] = ['Client: Northwind', 'Content studio', 'Admin'].map(n => rec('proj', { n }).id);
   const work = [
@@ -42,6 +42,8 @@ function samplePlanner(today, h) { // h: {add(date, days), monday(date)}
       blocks: tpl.map((b, j) => ({ ...b, id: 'b' + j, done: d < today && (i + j) % 9 !== 5 })) // today's blocks start unticked, so “I overslept” has something to move
     });
   }
+  // Earlier moods, so the Year page has some colour.
+  for (let d = today.slice(0, 4) + '-01-01', i = 0; d < h.add(mon, -7); d = h.add(d, 1), i++) if (i % 11 !== 6) out.push({ id: 'day-' + d, k: 'day', d, mood: [4, 3, 5, 4, 2, 4, 3, 5, 4, 1, 3, 4, 5][(i * 7 + (i >> 3)) % 13], energy: 3 });
   [3, 4, 3, 5, 4, 6].forEach((c, i) => { for (let j = 0; j < c; j++) rec('workout', { n: moves[j][0], min: moves[j][1], t: '08:30', d: h.add(mon, (i - 7) * 7 + j), done: true }); });
   rec('task', { n: 'Refresh portfolio case study', d: '', t: '', cat: 'work', proj: studio, prio: 1, done: false });
   rec('task', { n: 'Renew domain name', d: '', t: '', cat: 'work', proj: admin, prio: 2, done: false });

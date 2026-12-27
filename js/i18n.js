@@ -39,6 +39,23 @@ Add block|ब्लॉक जोड़ें|Añadir bloque
 Use for new days|नए दिनों के लिए उपयोग करें|Usar en días nuevos
 New days will start with this schedule.|नए दिन इसी समय-सारणी से शुरू होंगे।|Los días nuevos empezarán con este horario.
 No blocks yet.|अभी कोई ब्लॉक नहीं।|Aún no hay bloques.
+Year|साल|Año
+Journal|डायरी|Diario
+A few lines about today…|आज के बारे में कुछ पंक्तियाँ…|Unas líneas sobre hoy…
+Event|कार्यक्रम|Evento
+Task|कार्य|Tarea
+Add a plan|योजना जोड़ें|Añadir un plan
+Open this day|यह दिन खोलें|Abrir este día
+One dot for every day, in the colour of your mood.|हर दिन के लिए एक बिंदु, आपके मूड के रंग में।|Un punto por cada día, del color de tu ánimo.
+Days with a mood|मूड वाले दिन|Días con ánimo
+Mostly {a}|ज़्यादातर {a}|Sobre todo {a}
+Pick a mood on Today to colour your first dot.|पहला बिंदु रंगने के लिए आज में मूड चुनें।|Elige un ánimo en Hoy para colorear tu primer punto.
+Total progress|कुल प्रगति|Progreso total
+All done for today. Lovely work.|आज का सब पूरा। बहुत बढ़िया।|Todo hecho por hoy. ¡Buen trabajo!
+Background colours|पृष्ठभूमि के रंग|Colores de fondo
+My word|मेरा शब्द|Mi palabra
+My word for {y}|{y} के लिए मेरा शब्द|Mi palabra para {y}
+My word for the year|साल के लिए मेरा शब्द|Mi palabra del año
 Your day|आपका दिन|Tu día
 I overslept|मैं देर तक सोया|Me quedé dormido
 Undo|वापस लें|Deshacer
@@ -111,7 +128,7 @@ Someday|कभी|Algún día
 Priority|प्राथमिकता|Prioridad
 Medium|मध्यम|Media
 High|उच्च|Alta
-Pick a day to open it in Today.|किसी दिन को आज में खोलने के लिए चुनें।|Elige un día para abrirlo en Hoy.
+Tap a day to add a plan or change one.|योजना जोड़ने या बदलने के लिए दिन पर टैप करें।|Toca un día para añadir o cambiar un plan.
 Month|महीना|Mes
 Week|सप्ताह|Semana
 Add event|कार्यक्रम जोड़ें|Añadir evento

@@ -9,12 +9,16 @@ const AISLES = { Produce: '#8da585', Dairy: '#f0b893', Pantry: '#d98e4a', Other:
 const SWATCHES = ['#8da585', '#d98e4a', '#f0b893', '#e58872', '#d9a0a6', '#8fb3ad'];
 const GRADS = ['linear-gradient(160deg,#cfe0dc,#8fb3ad 60%,#efdcb9)', 'linear-gradient(150deg,#dbe4d2,#8da585)', 'linear-gradient(150deg,#f9d9c4,#e58872)', 'linear-gradient(150deg,#f1e4c8,#d99f58)', 'linear-gradient(110deg,#f6e2d3,#e3b699 50%,#c98f74)', 'linear-gradient(150deg,#f3d9de,#d9a0a6 60%,#c98a91)'];
 const CUR = { INR: ['₹ INR', 'en-IN'], USD: ['$ USD', 'en-US'], EUR: ['€ EUR', 'en-IE'], GBP: ['£ GBP', 'en-GB'] };
-const VIEWS = { today: 'Today', work: 'Work', calendar: 'Calendar', groceries: 'Groceries', self: 'Self-care', fitness: 'Fitness', notebook: 'Notebook', money: 'Money', goals: 'Goals', vision: 'Vision Board', assistant: 'Assistant' };
+const VIEWS = { today: 'Today', work: 'Work', calendar: 'Calendar', year: 'Year', groceries: 'Groceries', self: 'Self-care', fitness: 'Fitness', notebook: 'Notebook', money: 'Money', goals: 'Goals', vision: 'Vision Board', assistant: 'Assistant' };
+
+const MOODS = [['', ''], ['Awful', '#7d87ad'], ['Low', '#9dbccb'], ['Okay', '#ecca7c'], ['Good', '#a3bf8d'], ['Great', '#e8907a']];
+const TINT = ['#f3b48f', '#c9a0cf']; // default background colours
 
 /* ---------- Helpers ---------- */
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const col = c => /^#[0-9a-f]{6}$/i.test(c) ? c : '#d98e4a';
+const hex = (c, d) => /^#[0-9a-f]{6}$/i.test(c) ? c : d;
 const num = v => Number.isFinite(+v) ? +v : 0;
 const pct = (a, b) => b ? Math.round(a / b * 100) : 0;
 const uid = k => k + '-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -196,7 +200,7 @@ const stones = p => `<svg class="stones" viewBox="0 0 300 245" role="img" aria-l
 }).join('')}</svg>`;
 
 /* ---------- State ---------- */
-let view = 'today', cur = now(), calMode = 'month', calDate = now(), noteId = null, noteQ = '', monthOf = now().slice(0, 7);
+let view = 'today', cur = now(), calMode = 'month', calDate = now(), noteId = null, noteQ = '', monthOf = now().slice(0, 7), yearOf = +now().slice(0, 4);
 let chat = [], drafts = {};
 const timer = { len: 25, left: 1500, end: 0 };
 
@@ -205,7 +209,7 @@ const V = {};
 
 const moodRow = (d, k) => {
   const v = num(day(d)[k]);
-  return `<div class="five" role="group" aria-label="${t(k === 'mood' ? 'Mood' : 'Energy')}" style="--c:${k === 'mood' ? 'var(--pink)' : 'var(--green)'}">${[1, 2, 3, 4, 5].map(n => `<button type="button" data-a="rate" data-k="${k}" data-n="${n}" aria-pressed="${v === n}" aria-label="${n} / 5">${k === 'mood' ? face(n) : n}</button>`).join('')}</div>`;
+  return `<div class="five" role="group" aria-label="${t(k === 'mood' ? 'Mood' : 'Energy')}" style="--c:var(--green)">${[1, 2, 3, 4, 5].map(n => `<button type="button" ${k === 'mood' ? `style="--c:${MOODS[n][1]}" title="${t(MOODS[n][0])}"` : ''} data-a="rate" data-k="${k}" data-n="${n}" aria-pressed="${v === n}" aria-label="${n} / 5">${k === 'mood' ? face(n) : n}</button>`).join('')}</div>`;
 };
 const taskRow = r => `<li class="${r.done ? 'done' : ''}">${ck('toggle', r.id, r.done, cat(r.cat).c, r.n)}<button type="button" class="n" data-a="editTask" data-id="${r.id}"><span>${esc(r.n)}</span></button><span class="when">${time(r.t)}</span>${chip(cat(r.cat).n, cat(r.cat).c)}${ico('del', 'x', `${t('Delete')} ${r.n}`, `data-id="${r.id}"`)}</li>`;
 
@@ -216,7 +220,7 @@ V.today = () => {
   const open = f => (a, b) => f(a) - f(b) || byTime(a, b);
   const stepOn = r => !!(x.steps || {})[r.id], done = r => !!r.done;
   const up = all('event').filter(e => isDate(e.d) && e.d >= now()).sort((a, b) => a.d.localeCompare(b.d) || byTime(a, b)).slice(0, 7);
-  return `<section class="card hero"><div><h1 class="day">${esc(fmt(cur, { weekday: 'long' }))}</h1><p class="muted" style="font-size:15px;margin-top:6px">${esc(fmt(cur, { day: 'numeric', month: 'long', year: 'numeric' }))}</p><input data-live="label" value="${esc(x.label)}" placeholder="${t('Label for this day')}" aria-label="${t('Label for this day')}"></div>
+  return `<section class="card hero"><div><h1 class="day">${esc(fmt(cur, { weekday: 'long' }))}</h1><p class="muted" style="font-size:15px;margin-top:6px">${esc(fmt(cur, { day: 'numeric', month: 'long', year: 'numeric' }))}</p><input data-live="label" value="${esc(x.label)}" placeholder="${t('Label for this day')}" aria-label="${t('Label for this day')}">${S().word ? `<p class="word">${t('My word')}: <b>${esc(S().word)}</b></p>` : ''}</div>
   ${stones(s.total)}
   <div><div class="big">${s.total}<small>%</small></div><ul class="areas">${s.areas.map(([n, c, a, b]) => `<li><span>${t(n)}</span>${pb(pct(a, b), c)}<span>${a}/${b}</span></li>`).join('')}</ul></div></section>
   <div class="week">${ico('day', 'left', t('Previous'), 'data-n="-7"')}<div class="days">${week.map(d => { const p = stats(d).total; return `<button type="button" data-a="pick" data-d="${d}" aria-pressed="${d === cur}" aria-label="${esc(dShort(d))}, ${p}%">${esc(wd(d))}<b>${+d.slice(8)}</b>${pb(p, 'var(--coral)')}</button>`; }).join('')}</div>${ico('day', 'right', t('Next'), 'data-n="7"')}${btn('goToday', t('Today'))}</div>
@@ -229,12 +233,13 @@ V.today = () => {
   <section class="card"><div class="head"><h2>${t('Trackers')}</h2><span class="muted">${s.areas[0][2]}/${s.areas[0][3]}</span></div>
   <div class="track"><div class="head"><span>${t('Water')}</span><span class="row muted" style="gap:0">${ico('goal', 'minus', t('Fewer glasses'), 'data-n="-1"')}${num(x.water)}/${g}${ico('goal', 'plus', t('More glasses'), 'data-n="1"')}</span></div><div class="glasses">${Array.from({ length: g }, (_, i) => `<button type="button" data-a="water" data-n="${i + 1}" aria-pressed="${i < num(x.water)}" aria-label="${t('Glass')} ${i + 1}"><svg viewBox="0 0 26 32"><path d="M5 10h16l-1.500 17h-13z" fill="${i < num(x.water) ? '#8da585' : 'none'}" opacity=".85"/><path d="M3.500 3h19l-2 25h-15z" fill="none" stroke="var(--muted)" stroke-width="1.300" stroke-linejoin="round" opacity=".7"/></svg></button>`).join('')}</div></div>
   <div class="track"><div class="head"><span>${t('Supplements')}</span><span class="muted">${supp.filter(r => (x.supp || {})[r.id]).length}/${supp.length}</span></div><div class="pills">${supp.map(r => { const on = !!(x.supp || {})[r.id]; return `<button type="button" data-a="supp" data-id="${r.id}" aria-pressed="${on}">${on ? '✓ ' : ''}${esc(r.n)}</button>`; }).join('')}<button type="button" data-a="editSupp" aria-label="${t('Add supplement')}">+</button></div></div>
-  <div class="track"><div class="head"><span>${t('Mood')}</span><span class="muted">${x.mood ? t(['', 'Awful', 'Low', 'Okay', 'Good', 'Great'][num(x.mood)] || '') : ''}</span></div>${moodRow(cur, 'mood')}</div>
+  <div class="track"><div class="head"><span>${t('Mood')}</span><span class="muted">${x.mood ? t((MOODS[num(x.mood)] || MOODS[0])[0]) : ''}</span></div>${moodRow(cur, 'mood')}</div>
   <div class="track"><div class="head"><span>${t('Energy')}</span><span class="muted">${x.energy ? num(x.energy) + '/5' : ''}</span></div>${moodRow(cur, 'energy')}</div></section>
   <section class="card"><div class="head"><h2>${t('Coming up')}</h2><button type="button" class="muted" style="min-height:40px" data-a="go" data-v="calendar">${t('Calendar')} →</button></div>${up.map(e => `<button type="button" class="up" data-a="pick" data-d="${e.d}"><span class="date" style="--c:${cat(e.cat).c}">${esc(fmt(e.d, { month: 'short' }))}<b>${+e.d.slice(8)}</b></span><span>${esc(e.n)}<small>${esc(wd(e.d))}${e.t ? ' · ' + time(e.t) : ''}</small></span></button>`).join('') || empty('Nothing coming up.')}</section></div>
   <section class="card"><div class="head"><h2>${t('Tasks & reminders')}</h2><span class="muted">${s.tasks.filter(done).length}/${s.tasks.length}</span></div>
   <form class="add" data-f="task"><input id="f-task" name="n" required placeholder="${t('Add a task…')}" aria-label="${t('Add a task…')}"><select id="f-tcat" name="cat" aria-label="${t('Category')}">${catOpts('personal')}</select><input id="f-ttime" name="t" type="time" aria-label="${t('Time')}"><button class="btn main">${t('Add')}</button></form>
   <ul class="list">${[...s.tasks].sort(open(done)).map(taskRow).join('') || empty('Nothing here yet.')}</ul></section>
+  <section class="card"><div class="head"><h2>${t('Journal')}</h2></div><textarea data-live="journal" rows="4" placeholder="${t('A few lines about today…')}" aria-label="${t('Journal')}">${esc(x.journal)}</textarea></section>
   <section class="card"><div class="head"><h2>${t('Habits')}</h2>${btn('editHabit', ic('plus') + t('Add habit'))}</div>${habits.length ? `<div class="habits"><span class="corner"></span>${week.map(d => `<b>${esc(fmt(d, { weekday: 'narrow' }))}</b>`).join('')}<span></span>${habits.map(h => `<button type="button" class="name" data-a="editHabit" data-id="${h.id}">${esc(h.n)}</button>${week.map(d => `<button type="button" class="hd" data-a="habit" data-id="${h.id}" data-d="${d}" style="--c:${col(h.c)}" aria-pressed="${!!(day(d).habits || {})[h.id]}" aria-label="${esc(h.n)}, ${esc(dShort(d))}"><i></i></button>`).join('')}<span class="muted">${week.filter(d => (day(d).habits || {})[h.id]).length}/7</span>`).join('')}</div>` : empty('Nothing here yet.')}</section>`;
 };
 
@@ -262,17 +267,34 @@ V.calendar = () => {
   const c = r => cat(r.k === 'workout' ? 'fitness' : r.cat).c;
   const ev = all('event').filter(e => (e.d || '').slice(0, 7) === calDate.slice(0, 7)).sort((a, b) => a.d.localeCompare(b.d) || byTime(a, b));
   const cells = Array.from({ length: n }, (_, i) => add(start, i));
-  return title('Calendar', t('Pick a day to open it in Today.'), `<div class="seg">${['month', 'week'].map(m => `<button type="button" data-a="calMode" data-m="${m}" aria-pressed="${calMode === m}">${t(m === 'month' ? 'Month' : 'Week')}</button>`).join('')}</div>${ico('cal', 'left', t('Previous'), 'data-n="-1"')}${ico('cal', 'right', t('Next'), 'data-n="1"')}${btn('calToday', t('Today'))}`) + `
-  <section class="card"><div class="head"><h2>${esc(wk ? `${dMonth(start)} – ${dMonth(add(start, 6))}` : fmt(first, { month: 'long', year: 'numeric' }))}</h2></div><div class="month ${wk ? 'wk' : ''}">${cells.slice(0, 7).map(d => `<span class="label">${esc(wd(d))}</span>`).join('')}${cells.map(d => { const items = (by[d] || []).sort(byTime), e = wk ? items : items.filter(r => r.k === 'event').slice(0, 2); return `<button type="button" class="cell ${!wk && d.slice(0, 7) !== first.slice(0, 7) ? 'out' : ''} ${d === now() ? 'now' : ''}" data-a="pick" data-d="${d}" aria-label="${esc(dShort(d))}, ${items.length}"><b>${+d.slice(8)}</b>${e.map(r => `<em style="--c:${c(r)}">${wk && r.t ? time(r.t) + ' ' : ''}${esc(r.n)}</em>`).join('')}${wk ? '' : `<span class="dots">${items.slice(0, 5).map(r => `<span class="dot" style="--c:${c(r)}"></span>`).join('')}</span>`}</button>`; }).join('')}</div></section>
+  return title('Calendar', t('Tap a day to add a plan or change one.'), `<div class="seg">${['month', 'week'].map(m => `<button type="button" data-a="calMode" data-m="${m}" aria-pressed="${calMode === m}">${t(m === 'month' ? 'Month' : 'Week')}</button>`).join('')}</div>${ico('cal', 'left', t('Previous'), 'data-n="-1"')}${ico('cal', 'right', t('Next'), 'data-n="1"')}${btn('calToday', t('Today'))}`) + `
+  <section class="card"><div class="head"><h2>${esc(wk ? `${dMonth(start)} – ${dMonth(add(start, 6))}` : fmt(first, { month: 'long', year: 'numeric' }))}</h2></div><div class="month ${wk ? 'wk' : ''}">${cells.slice(0, 7).map(d => `<span class="label">${esc(wd(d))}</span>`).join('')}${cells.map(d => { const items = (by[d] || []).sort(byTime), e = wk ? items : items.filter(r => r.k === 'event').slice(0, 2); return `<button type="button" class="cell ${!wk && d.slice(0, 7) !== first.slice(0, 7) ? 'out' : ''} ${d === now() ? 'now' : ''}" data-a="plans" data-d="${d}" aria-label="${esc(dShort(d))}, ${items.length}"><b>${+d.slice(8)}</b>${e.map(r => `<em style="--c:${c(r)}">${wk && r.t ? time(r.t) + ' ' : ''}${esc(r.n)}</em>`).join('')}${wk ? '' : `<span class="dots">${items.slice(0, 5).map(r => `<span class="dot" style="--c:${c(r)}"></span>`).join('')}</span>`}</button>`; }).join('')}</div></section>
   <div class="g2"><section class="card"><div class="head"><h2>${t('Add event')}</h2></div><form class="form" data-f="event"><label>${t('Title')}<input id="f-en" name="n" required></label><div class="g2" style="gap:12px;grid-template-columns:1fr 1fr"><label>${t('Date')}<input id="f-ed" name="d" type="date" required value="${now()}"></label><label>${t('Time')}<input id="f-et" name="t" type="time"></label></div><label>${t('Category')}<select id="f-ec" name="cat">${catOpts('personal')}</select></label><button class="btn main">${t('Add event')}</button></form></section>
   <section class="card"><div class="head"><h2>${t('Events this month')}</h2><span class="muted">${ev.length}</span></div><ul class="list">${ev.map(e => `<li><span class="dot" style="--c:${cat(e.cat).c}"></span><button type="button" class="n" data-a="editEvent" data-id="${e.id}">${esc(e.n)}<small>${esc(dShort(e.d))}${e.t ? ', ' + time(e.t) : ''}</small></button>${ico('del', 'x', `${t('Delete')} ${e.n}`, `data-id="${e.id}"`)}</li>`).join('') || empty('Nothing here yet.')}</ul></section></div>`;
+};
+
+// One dot per day, coloured by that day's mood.
+V.year = () => {
+  const y = String(yearOf), today = now(), count = [0, 0, 0, 0, 0, 0];
+  const months = Array.from({ length: 12 }, (_, m) => {
+    const first = `${y}-${pad(m + 1)}-01`; let dots = '';
+    for (let d = first; d.slice(5, 7) === pad(m + 1); d = add(d, 1)) {
+      const v = MOODS[num(day(d).mood)] ? num(day(d).mood) : 0; count[v]++;
+      dots += `<button type="button" data-a="pick" data-d="${d}" class="${d === today ? 'now' : ''}"${v ? ` style="--c:${MOODS[v][1]}"` : ''} aria-label="${esc(dMonth(d))}${v ? ', ' + t(MOODS[v][0]) : ''}"><i></i></button>`;
+    }
+    return `<div><h3>${esc(fmt(first, { month: 'long' }))}</h3><div class="ydots"><span style="grid-column:span ${(date(first).getDay() + 6) % 7 || 7}"${(date(first).getDay() + 6) % 7 ? '' : ' hidden'}></span>${dots}</div></div>`;
+  }).join('');
+  const n = count.slice(1).reduce((a, b) => a + b, 0), best = count.indexOf(Math.max(...count.slice(1)), 1);
+  return title('Year', t('One dot for every day, in the colour of your mood.'), ico('yr', 'left', t('Previous'), 'data-n="-1"') + ico('yr', 'right', t('Next'), 'data-n="1"')) + `
+  <section class="card ysum"><div><span class="label">${esc(S().word || t('Year'))}</span><div class="big">${y}</div></div><div><span class="label">${t('Days with a mood')}</span><div class="pc">${n}</div><p class="muted">${n ? t('Mostly {a}', { a: t(MOODS[best][0]).toLowerCase() }) : t('Pick a mood on Today to colour your first dot.')}</p></div><ul class="ykey">${[5, 4, 3, 2, 1].map(i => `<li><span class="dot" style="--c:${MOODS[i][1]}"></span>${t(MOODS[i][0])}<b>${count[i]}</b></li>`).join('')}</ul></section>
+  <section class="card"><div class="ygrid">${months}</div></section>`;
 };
 
 V.groceries = () => {
   const g = all('groc'), dn = g.filter(r => r.done).length, w = weekOf(cur), m = (R.get('meal-' + w[0]) || {}).m || {}, M = ['Breakfast', 'Lunch', 'Dinner'];
   return title('Groceries', t('{a} of {b} items in the basket', { a: dn, b: g.length })) + `
   <section class="card"><div class="head"><h2>${t('Grocery list')}</h2>${dn ? btn('clearGroc', t('Clear ticked')) : ''}</div><form class="add" data-f="groc"><input id="f-gn" name="n" required placeholder="${t('Add an item…')}" aria-label="${t('Add an item…')}"><input id="f-gq" class="sm" name="q" placeholder="${t('Qty')}" aria-label="${t('Qty')}"><select id="f-gc" name="cat" aria-label="${t('Category')}">${opts(Object.keys(AISLES).map(k => [k, t(k)]), 'Produce')}</select><button class="btn main">${t('Add')}</button></form>${pb(pct(dn, g.length), 'var(--green)')}
-  ${g.length ? `<div class="g2" style="gap:18px 40px;margin-top:16px">${Object.entries(AISLES).map(([k, c]) => { const l = g.filter(r => (AISLES[r.cat] ? r.cat : 'Other') === k).sort((a, b) => !!a.done - !!b.done); return l.length ? `<div>${chip(`${t(k)} · ${l.length}`, c)}<ul class="list">${l.map(r => `<li class="${r.done ? 'done' : ''}">${ck('toggle', r.id, r.done, c, r.n)}<span class="n"><span>${esc(r.n)}</span></span><input class="qty" data-live="qty" data-id="${r.id}" value="${esc(r.q)}" placeholder="${t('Qty')}" aria-label="${t('Qty')}: ${esc(r.n)}">${ico('del', 'x', `${t('Delete')} ${r.n}`, `data-id="${r.id}"`)}</li>`).join('')}</ul></div>` : ''; }).join('')}</div>` : empty('Nothing here yet.')}</section>
+  ${g.length ? `<div class="g2" style="gap:18px 40px;margin-top:16px">${Object.entries(AISLES).map(([k, c]) => { const l = g.filter(r => (AISLES[r.cat] ? r.cat : 'Other') === k).sort((a, b) => !!a.done - !!b.done); return l.length ? `<div>${chip(`${t(k)} · ${l.length}`, c)}<ul class="list">${l.map(r => `<li class="${r.done ? 'done' : ''}">${ck('toggle', r.id, r.done, c, r.n)}<button type="button" class="n" data-a="editGroc" data-id="${r.id}"><span>${esc(r.n)}</span></button><input class="qty" data-live="qty" data-id="${r.id}" value="${esc(r.q)}" placeholder="${t('Qty')}" aria-label="${t('Qty')}: ${esc(r.n)}">${ico('del', 'x', `${t('Delete')} ${r.n}`, `data-id="${r.id}"`)}</li>`).join('')}</ul></div>` : ''; }).join('')}</div>` : empty('Nothing here yet.')}</section>
   <section class="card"><div class="head" style="flex-wrap:wrap"><h2>${t('Meal plan')}</h2><span class="row">${weekNav()}</span></div><div class="meals"><span class="label"></span>${M.map(x => `<span class="label">${t(x)}</span>`).join('')}${w.map((d, i) => `<b>${esc(wd(d))}</b>${M.map((x, j) => `<input data-live="meal" data-w="${w[0]}" data-m="${i}-${j}" value="${esc(m[i + '-' + j])}" placeholder="${t(x)}" aria-label="${esc(wd(d))} ${t(x)}">`).join('')}`).join('')}</div></section>`;
 };
 
@@ -314,7 +336,8 @@ V.money = () => {
   <section class="card"><div class="head"><h2>${t('Bills & subscriptions')}</h2>${ico('editBill', 'plus', t('Add bill'))}</div><ul class="list">${bills.map(b => { const o = !!(b.paid || {})[monthOf]; return `<li class="${o ? 'done' : ''}">${ck('paid', b.id, o, 'var(--green)', b.n)}<button type="button" class="n" data-a="editBill" data-id="${b.id}"><span>${esc(b.n)}</span><small>${t('Due')} ${esc(dMonth(due(b)))}</small></button><span>${money(b.a)}</span></li>`; }).join('') || empty('Nothing here yet.')}</ul></section></div></div>`;
 };
 
-V.goals = () => title('Goals', t('Drag a slider, or tick a milestone and the percentage follows.'), btn('editGoal', ic('plus') + t('New goal'), 'main')) + (all('goal').length ? `<div class="g2">${all('goal').map(g => { const c = col(g.c), p = Math.min(100, Math.max(0, num(g.p))), n = isDate(g.d) ? daysTo(g.d) : 0; return `<section class="card"><div class="head"><div><h2>${esc(g.n)}</h2><span class="muted">${isDate(g.d) ? `${esc(fmt(g.d, { day: 'numeric', month: 'short', year: 'numeric' }))} · ${n >= 0 ? t('{n} days to go', { n }) : t('{n} days ago', { n: -n })}` : ''}</span></div>${ico('editGoal', 'edit', t('Edit goal'), `data-id="${g.id}"`)}</div><div class="pc">${p}%</div><input type="range" min="0" max="100" value="${p}" data-live="goalP" data-c="goalP" data-id="${g.id}" style="--c:${c};--p:${p}%" aria-label="${t('Progress')}: ${esc(g.n)}"><ul class="list">${(g.ms || []).map(m => `<li class="${m.done ? 'done' : ''}">${ck('ms', g.id, m.done, c, m.n, `data-m="${esc(m.id)}"`)}<span class="n"><span>${esc(m.n)}</span></span>${ico('delMs', 'x', `${t('Delete')} ${m.n}`, `data-id="${g.id}" data-m="${esc(m.id)}"`)}</li>`).join('')}</ul><form class="add end" data-f="ms" data-id="${g.id}"><input id="f-m-${g.id}" name="n" required placeholder="${t('Add a milestone…')}" aria-label="${t('Add a milestone…')}"><button class="btn">${t('Add')}</button></form></section>`; }).join('')}</div>` : `<section class="card">${empty('Nothing here yet.')}</section>`);
+const goalTotal = () => { const l = all('goal'); return l.length ? Math.round(l.reduce((s, g) => s + Math.min(100, Math.max(0, num(g.p))), 0) / l.length) : 0; };
+V.goals = () => title('Goals', t('Drag a slider, or tick a milestone and the percentage follows.'), btn('editGoal', ic('plus') + t('New goal'), 'main')) + (all('goal').length ? `<section class="card total"><div><span class="label">${t('Total progress')}</span><div class="big">${goalTotal()}<small>%</small></div></div>${pb(goalTotal(), 'linear-gradient(90deg,var(--c1),var(--c2))')}</section><div class="g2">${all('goal').map(g => { const c = col(g.c), p = Math.min(100, Math.max(0, num(g.p))), n = isDate(g.d) ? daysTo(g.d) : 0; return `<section class="card"><div class="head"><div><h2>${esc(g.n)}</h2><span class="muted">${isDate(g.d) ? `${esc(fmt(g.d, { day: 'numeric', month: 'short', year: 'numeric' }))} · ${n >= 0 ? t('{n} days to go', { n }) : t('{n} days ago', { n: -n })}` : ''}</span></div>${ico('editGoal', 'edit', t('Edit goal'), `data-id="${g.id}"`)}</div><div class="gp"><div class="pc">${p}%</div>${ico('goalStep', 'minus', '−5%', `data-id="${g.id}" data-n="-5"`)}${ico('goalStep', 'plus', '+5%', `data-id="${g.id}" data-n="5"`)}</div><input type="range" min="0" max="100" value="${p}" data-live="goalP" data-c="goalP" data-id="${g.id}" style="--c:${c};--p:${p}%" aria-label="${t('Progress')}: ${esc(g.n)}"><ul class="list">${(g.ms || []).map(m => `<li class="${m.done ? 'done' : ''}">${ck('ms', g.id, m.done, c, m.n, `data-m="${esc(m.id)}"`)}<button type="button" class="n" data-a="editMs" data-id="${g.id}" data-m="${esc(m.id)}"><span>${esc(m.n)}</span></button>${ico('delMs', 'x', `${t('Delete')} ${m.n}`, `data-id="${g.id}" data-m="${esc(m.id)}"`)}</li>`).join('')}</ul><form class="add end" data-f="ms" data-id="${g.id}"><input id="f-m-${g.id}" name="n" required placeholder="${t('Add a milestone…')}" aria-label="${t('Add a milestone…')}"><button class="btn">${t('Add')}</button></form></section>`; }).join('')}</div>` : `<section class="card">${empty('Nothing here yet.')}</section>`);
 
 const safeImg = s => /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(s || '') ? s : '';
 V.vision = () => title('Vision Board', t('Tap any card to change its words, picture or size.'), btn('editVision', ic('plus') + t('Add affirmation'), '', 'data-w="1"') + btn('editVision', ic('plus') + t('Add image'), 'main')) + (all('vision').length ? `<div class="board">${all('vision').map(v => { const im = safeImg(v.img), s = v.size === 'w' || v.size === 'h' ? v.size : ''; return `<button type="button" class="vc ${s}" data-a="editVision" data-id="${v.id}" aria-label="${t('Edit')}: ${esc(v.n)}"${v.words ? '' : ` style="background-image:${im ? `url(${im})` : GRADS[num(v.bg) % GRADS.length] || GRADS[0]}"`}>${v.words ? `<q>${esc(v.n)}</q>` : `${im ? '' : `<i>${esc(v.e)}</i>`}${v.n ? `<span>${esc(v.n)}</span>` : ''}`}</button>`; }).join('')}</div>` : `<section class="card">${empty('Nothing here yet.')}</section>`);
@@ -322,12 +345,15 @@ V.vision = () => title('Vision Board', t('Tap any card to change its words, pict
 V.assistant = () => title('Assistant', t('Simple built-in commands. Nothing leaves this device.')) + `<section class="card chat"><div class="log" id="log" aria-live="polite">${[{ x: t('Hi! Tell me what to add, or ask me to plan your day.') }, ...chat].map(m => `<div class="msg ${m.me ? 'me' : ''}">${esc(m.x)}</div>`).join('')}</div><div class="pills" style="margin-bottom:12px">${['Plan my day', 'What’s left today?'].map(s => `<button type="button" data-a="say" data-s="${s}">${t(s)}</button>`).join('')}<button type="button" data-a="say" data-s="Remind me to drink water at 4pm">Remind me to drink water at 4pm</button><button type="button" data-a="say" data-s="Help">${t('Help')}</button></div><form class="add" style="margin:0" data-f="say"><input id="f-say" name="n" required autocomplete="off" placeholder="Try: add task call Mum at 6pm" aria-label="${t('Message')}"><button class="btn main">${t('Send')}</button></form></section>`;
 
 /* ---------- Render ---------- */
+// A selector that finds the same control again after a re-render.
+const pathTo = a => a.id ? '#' + CSS.escape(a.id) : a.dataset && a.dataset.a ? `[data-a="${a.dataset.a}"]` + ['id', 'd', 'n', 'k', 'm', 'v'].filter(k => a.dataset[k]).map(k => `[data-${k}="${CSS.escape(a.dataset[k])}"]`).join('') : '';
 const isDark = () => document.documentElement.dataset.theme === 'dark';
 function render() {
-  const a = document.activeElement, keep = a && (a.id ? '#' + CSS.escape(a.id) : a.dataset && a.dataset.a ? `[data-a="${a.dataset.a}"]` + ['id', 'd', 'n', 'k', 'm', 'v'].filter(k => a.dataset[k]).map(k => `[data-${k}="${CSS.escape(a.dataset[k])}"]`).join('') : '');
+  const a = document.activeElement, keep = a && pathTo(a);
   const tl = $('#tl'), tlWas = tl && [tl.dataset.d, tl.scrollLeft];
   const nx = $('nav') ? $('nav').scrollLeft : 0, name = S().name || t('My planner');
   document.documentElement.lang = prefs.lang;
+  TINT.forEach((c, i) => document.documentElement.style.setProperty('--c' + (i + 1), hex(S()['c' + (i + 1)], c)));
   $('#top').innerHTML = `<div class="bar"><button type="button" class="brand" data-a="settings" aria-label="${t('Settings')}"><span class="avatar">${esc([...name][0].toUpperCase())}</span><span>${esc(name)}</span></button><span class="muted saved">${demo ? '' : t('Saved') + ' ✓'}</span><select data-c="lang" aria-label="${t('Language')}">${opts([['en', 'EN'], ['hi', 'हिं'], ['es', 'ES']], prefs.lang)}</select>${ico('theme', isDark() ? 'sun' : 'moon', t('Switch theme'))}${ico('settings', 'gear', t('Settings'))}</div><nav>${Object.entries(VIEWS).map(([k, n]) => `<button type="button" data-a="go" data-v="${k}"${k === view ? ' aria-current="page"' : ''}>${t(n)}</button>`).join('')}</nav>`;
   $('nav').scrollLeft = nx;
   $('#banner').innerHTML = demo ? `<div class="banner"><span>${t('You’re looking at sample data.')}</span>${btn('welcome', t('Start my own'), 'white')}</div>` : '';
@@ -338,11 +364,15 @@ function render() {
   if (view === 'assistant') $('#log').scrollTop = 1e6;
   if (keep && !$('#dlg').open) try { $(keep)?.focus({ preventScroll: true }); } catch { /* element is gone */ }
 }
+let enterT;
 function route() {
   const v = location.hash.slice(1), changed = v !== view;
   view = VIEWS[v] ? v : 'today';
   render();
-  if (changed) scrollTo(0, 0);
+  if (changed) {
+    scrollTo(0, 0);
+    const m = $('#main'); m.classList.add('enter'); clearTimeout(enterT); enterT = setTimeout(() => m.classList.remove('enter'), 900);
+  }
   const n = $('nav'), c = $('nav [aria-current]');
   n.scrollLeft = c.offsetLeft - n.offsetLeft - (n.clientWidth - c.offsetWidth) / 2;
 }
@@ -364,9 +394,10 @@ function form(heading, fields, fn, delId) {
 }
 const ask = (text, yes, fn) => showDlg(`<p>${t(text)}</p><form data-f="dialog"><div class="end">${btn('close', t('Cancel'))}<button class="btn main">${t(yes)}</button></div></form>`, fn);
 const guessCur = () => { const z = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; return /London/.test(z) ? 'GBP' : /^Europe/.test(z) ? 'EUR' : /^America/.test(z) ? 'USD' : 'INR'; };
+const wordYear = () => { const y = +now().slice(0, 4); return now().slice(5, 7) === '12' ? y + 1 : y; }; // in December, people plan the year ahead
 function welcome() {
-  showDlg(`<form class="welcome" data-f="dialog">${stones(100)}<h2>${t('Your calm, organised day')}</h2><p class="muted">${t('Free, no sign-up. Everything you write stays on this device.')}</p><div class="g2 form"><label>${t('Your name')}<input name="name" maxlength="40" autocomplete="given-name"></label><label>${t('Currency')}<select name="cur">${opts(Object.entries(CUR).map(([k, v]) => [k, v[0]]), guessCur())}</select></label></div><button class="btn main">${t('Start my planner')}</button>${btn('demo', t('Look around with sample data'))}<button type="button" class="btn" style="background:none" data-a="import">${t('I have a backup file')}</button></form>`,
-    v => { demo = false; load([{ ...blankSettings(), name: v.name.trim(), cur: v.cur }]); cur = now(); drafts = {}; saveNow(); go('today'); });
+  showDlg(`<form class="welcome" data-f="dialog">${stones(100)}<h2>${t('Your calm, organised day')}</h2><p class="muted">${t('Free, no sign-up. Everything you write stays on this device.')}</p><div class="g2 form"><label>${t('Your name')}<input name="name" maxlength="40" autocomplete="given-name"></label><label>${t('Currency')}<select name="cur">${opts(Object.entries(CUR).map(([k, v]) => [k, v[0]]), guessCur())}</select></label><label>${t('My word for {y}', { y: wordYear() })}<input name="word" maxlength="30"></label><label>${t('Background colours')}<span class="tints">${TINT.map((c, i) => `<input type="color" name="c${i + 1}" value="${hex(S()['c' + (i + 1)], c)}" aria-label="${t('Colour')} ${i + 1}">`).join('')}</span></label></div><button class="btn main">${t('Start my planner')}</button>${btn('demo', t('Look around with sample data'))}<button type="button" class="btn" style="background:none" data-a="import">${t('I have a backup file')}</button></form>`,
+    v => { demo = false; load([{ ...blankSettings(), name: v.name.trim(), cur: v.cur, word: v.word.trim(), c1: v.c1, c2: v.c2 }]); cur = now(); drafts = {}; saveNow(); go('today'); });
   locked = !R.has('settings');
 }
 function startDemo() { demo = true; load(samplePlanner(now(), { add, monday })); cur = now(); go('today'); }
@@ -381,8 +412,19 @@ const edit = (k, heading, id, fields, defaults = {}, clean = v => v) => { const 
 const A = {
   go: d => go(d.v), close: closeDlg, welcome, demo: () => { closeDlg(); startDemo(); },
   theme() { prefs.theme = isDark() ? 'light' : 'dark'; savePrefs(); document.documentElement.dataset.theme = prefs.theme; render(); },
-  day(d) { cur = add(cur, +d.n); render(); }, goToday() { cur = now(); render(); }, pick(d) { cur = d.d; go('today'); },
-  toggle(d) { const r = R.get(d.id); if (r) { r.done = !r.done; put(r); render(); } },
+  day(d) { cur = add(cur, +d.n); render(); }, goToday() { cur = now(); render(); }, pick(d) { cur = d.d; closeDlg(); go('today'); },
+  plans({ d }) {
+    const l = [...all('event'), ...all('task')].filter(r => r.d === d).sort(byTime);
+    showDlg(`<h2>${esc(fmt(d, { weekday: 'long', day: 'numeric', month: 'long' }))}</h2><ul class="list">${l.map(r => `<li><span class="dot" style="--c:${cat(r.cat).c}"></span><button type="button" class="n ${r.done ? 'struck' : ''}" data-a="${r.k === 'event' ? 'editEvent' : 'editTask'}" data-id="${r.id}">${esc(r.n)}<small>${[t(r.k === 'event' ? 'Event' : 'Task'), time(r.t)].filter(Boolean).join(' · ')}</small></button>${ico('delPlan', 'x', `${t('Delete')} ${r.n}`, `data-id="${r.id}" data-d="${d}"`)}</li>`).join('') || empty('Nothing here yet.')}</ul>
+    <form class="form" data-f="dialog" style="margin-top:14px"><label>${t('Add a plan')}<input name="n" required maxlength="200"></label><div class="two"><label>${t('Time')}<input name="t" type="time"></label><label>${t('Category')}<select name="cat">${catOpts('personal')}</select></label></div><div class="end"><button type="button" class="btn left" data-a="pick" data-d="${d}">${t('Open this day')}</button>${btn('close', t('Cancel'))}<button class="btn main">${t('Add')}</button></div></form>`,
+      v => { if (v.n.trim()) make('event', { n: v.n.trim(), d, t: v.t, cat: v.cat }); });
+  },
+  delPlan(d) { del(d.id); render(); A.plans(d); },
+  yr(d) { yearOf += +d.n; render(); },
+  goalStep(d) { const g = R.get(d.id); g.p = Math.min(100, Math.max(0, num(g.p) + +d.n)); put(g); render(); },
+  editGroc(d) { edit('groc', 'Edit', d.id, r => [['n', 'Name', 'text', r.n, req], ['q', 'Qty', 'text', r.q], ['cat', 'Category', 'select', AISLES[r.cat] ? r.cat : 'Other', Object.keys(AISLES).map(k => [k, t(k)])]]); },
+  editMs(d) { const g = R.get(d.id), m = g.ms.find(x => x.id === d.m); form('Edit', [['n', 'Title', 'text', m.n, req]], v => { m.n = v.n; put(g); }); },
+  toggle(d) { const r = R.get(d.id); if (r) { r.done = !r.done; put(r); render(); if (r.k === 'task' && r.done && r.d === now() && all('task').every(x => x.d !== r.d || x.done)) { confetti(); toast(t('All done for today. Lovely work.')); } } },
   del(d) { if (d.id.startsWith('block:')) { const b = d.id.slice(6); setDay(cur, x => { x.blocks = blocksOf(cur).filter(y => y.id !== b); }); } else del(d.id); closeDlg(); render(); },
   step(d) { setDay(cur, x => flip(x.steps, d.id)); render(); },
   supp(d) { setDay(cur, x => flip(x.supp, d.id)); render(); },
@@ -444,12 +486,12 @@ const A = {
   delMs(d) { const g = R.get(d.id); g.ms = g.ms.filter(x => x.id !== d.m); put(g); render(); },
   say: d => say(d.s, t(d.s)),
   settings() {
-    showDlg(`<h2>${t('Settings')}</h2><form class="form" data-f="dialog"><label>${t('Your name')}<input name="name" maxlength="40" value="${esc(S().name)}"></label><span class="label">${t('Categories and colours')}</span>${Object.keys(CATS).map(k => `<div class="catrow"><input type="color" name="c-${k}" value="${cat(k).c}" aria-label="${t('Colour')}: ${esc(cat(k).n)}"><input name="n-${k}" maxlength="24" value="${esc(cat(k).n)}" aria-label="${t('Category')}"></div>`).join('')}<div class="end">${btn('close', t('Cancel'))}<button class="btn main">${t('Save')}</button></div></form><p class="label" style="margin:20px 0 10px">${t('Your data')}</p><div class="row">${btn('export', t('Export JSON'))}${btn('import', t('Import JSON'))}${btn('install', t('Add to Home Screen'))}${demo ? '' : btn('blank', t('Start with a blank planner'), 'danger')}</div><p class="muted" style="margin-top:12px">${t('Your planner lives only in this browser. Export a copy now and then so you never lose it.')}</p>`,
-      v => { const cats = {}; for (const k in CATS) { const n = v['n-' + k].trim(); cats[k] = { n: n === t(CATS[k][0]) ? '' : n, c: v['c-' + k] }; } put(Object.assign(S(), { name: v.name.trim(), cats })); });
+    showDlg(`<h2>${t('Settings')}</h2><form class="form" data-f="dialog"><label>${t('Your name')}<input name="name" maxlength="40" value="${esc(S().name)}"></label><div class="two"><label>${t('My word for the year')}<input name="word" maxlength="30" value="${esc(S().word)}"></label><label>${t('Background colours')}<span class="tints">${TINT.map((c, i) => `<input type="color" name="c${i + 1}" value="${hex(S()['c' + (i + 1)], c)}" aria-label="${t('Colour')} ${i + 1}">`).join('')}</span></label></div><span class="label">${t('Categories and colours')}</span>${Object.keys(CATS).map(k => `<div class="catrow"><input type="color" name="c-${k}" value="${cat(k).c}" aria-label="${t('Colour')}: ${esc(cat(k).n)}"><input name="n-${k}" maxlength="24" value="${esc(cat(k).n)}" aria-label="${t('Category')}"></div>`).join('')}<div class="end">${btn('close', t('Cancel'))}<button class="btn main">${t('Save')}</button></div></form><p class="label" style="margin:20px 0 10px">${t('Your data')}</p><div class="row">${btn('export', t('Export JSON'))}${btn('import', t('Import JSON'))}${btn('install', t('Add to Home Screen'))}${demo ? '' : btn('blank', t('Start with a blank planner'), 'danger')}</div><p class="muted" style="margin-top:12px">${t('Your planner lives only in this browser. Export a copy now and then so you never lose it.')}</p>`,
+      v => { const cats = {}; for (const k in CATS) { const n = v['n-' + k].trim(); cats[k] = { n: n === t(CATS[k][0]) ? '' : n, c: v['c-' + k] }; } put(Object.assign(S(), { name: v.name.trim(), word: v.word.trim(), c1: v.c1, c2: v.c2, cats })); });
   },
   export() { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify({ app: 'life-planner', version: 1, records: [...R.values()] }, null, 1)], { type: 'application/json' })); a.download = `life-planner-${now()}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); },
   import: () => $('#importFile').click(),
-  blank: () => ask('This deletes everything in your planner. Export a copy first if you want to keep it.', 'Delete everything', () => { const { name, cur: c, cats } = S(); load([{ ...blankSettings(), name, cur: c, cats }]); saveNow(); }),
+  blank: () => ask('This deletes everything in your planner. Export a copy first if you want to keep it.', 'Delete everything', () => { const { name, cur: c, cats, word = '', c1, c2 } = S(); load([{ ...blankSettings(), name, cur: c, cats, word, c1, c2 }]); saveNow(); }),
   install() { if (installEvent) { installEvent.prompt(); installEvent = null; } else { closeDlg(); toast(t('In your browser’s menu, choose Add to Home Screen.')); } }
 };
 const shiftMonth = (m, n) => { const [y, x] = m.split('-').map(Number), d = new Date(y, x - 1 + n, 1, 12); return iso(d).slice(0, 7); };
@@ -493,21 +535,27 @@ const F = {
 
 /* ---------- Live fields: save while typing, no re-render ---------- */
 const LIVE = {
+  journal: e => setDay(cur, x => { x.journal = e.value; }),
   label: e => setDay(cur, x => { x.label = e.value; }),
   qty: e => put(Object.assign(R.get(e.dataset.id), { q: e.value })),
   meal: e => { const id = 'meal-' + e.dataset.w, r = R.get(id) || { id, k: 'meal', m: {} }; r.m[e.dataset.m] = e.value; put(r); },
   search: e => { noteQ = e.value; $('#nl').innerHTML = noteItems(); },
   noteN: e => { put(Object.assign(R.get(noteId), { n: e.value, at: Date.now() })); $('#nl').innerHTML = noteItems(); },
   noteX: e => { put(Object.assign(R.get(noteId), { x: e.value, at: Date.now() })); $('#nl').innerHTML = noteItems(); },
-  goalP: e => { e.style.setProperty('--p', e.value + '%'); e.previousElementSibling.textContent = e.value + '%'; put(Object.assign(R.get(e.dataset.id), { p: +e.value })); }
+  goalP: e => { e.style.setProperty('--p', e.value + '%'); e.previousElementSibling.firstElementChild.textContent = e.value + '%'; put(Object.assign(R.get(e.dataset.id), { p: +e.value })); }
 };
 const CHANGE = {
   lang: e => { prefs.lang = e.value; savePrefs(); render(); },
   cur: e => { put(Object.assign(S(), { cur: e.value })); render(); },
-  goalP: () => {}
+  goalP: () => render()
 };
 
-addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b) A[b.dataset.a](b.dataset); });
+addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (!b) return;
+  const tick = b.matches('.ck, .hd, .glasses button, .five button, .pills [aria-pressed]') && pathTo(b);
+  A[b.dataset.a](b.dataset);
+  const again = tick && $('#main').querySelector(tick);
+  if (again && (again.getAttribute('aria-checked') || again.getAttribute('aria-pressed')) === 'true') again.classList.add('pop');
+});
 addEventListener('input', e => { const x = e.target; if (x.id.startsWith('f-')) drafts[x.id] = x.value; if (x.dataset.live) LIVE[x.dataset.live](x); });
 addEventListener('change', e => { const c = e.target.dataset.c; if (c) CHANGE[c](e.target); });
 addEventListener('submit', async e => {
@@ -520,6 +568,22 @@ addEventListener('submit', async e => {
   render();
 });
 addEventListener('hashchange', route);
+
+/* ---------- Confetti ---------- */
+function confetti() {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  $('#confetti')?.remove();
+  const c = document.createElement('canvas'), x = c.getContext('2d'), W = c.width = innerWidth, H = c.height = innerHeight;
+  c.id = 'confetti'; c.setAttribute('aria-hidden', 'true'); document.body.append(c);
+  const st = getComputedStyle(document.documentElement), cols = [st.getPropertyValue('--c1'), st.getPropertyValue('--c2'), ...SWATCHES], rnd = (a, b) => a + Math.random() * (b - a);
+  const bits = Array.from({ length: Math.min(160, W / 5 + 60) }, (_, i) => ({ x: rnd(0, W), y: rnd(-H * .6, -10), v: rnd(190, 380), s: rnd(6, 12), a: rnd(0, 6), r: rnd(-6, 6), w: rnd(1, 4), c: cols[i % cols.length] }));
+  let last = performance.now(), run = 0;
+  requestAnimationFrame(function step(n) {
+    const dt = Math.min(.05, (n - last) / 1000); last = n; run += dt; x.clearRect(0, 0, W, H);
+    for (const b of bits) { b.y += b.v * dt; b.x += Math.sin(run * b.w + b.a) * 45 * dt; b.a += b.r * dt; x.save(); x.translate(b.x, b.y); x.rotate(b.a); x.fillStyle = b.c; x.globalAlpha = Math.max(0, Math.min(1, 5 - run)); x.fillRect(-b.s / 2, -b.s / 4, b.s, b.s / 2); x.restore(); }
+    if (run < 5 && c.isConnected) requestAnimationFrame(step); else c.remove();
+  });
+}
 
 /* ---------- Focus timer ---------- */
 let audio;
